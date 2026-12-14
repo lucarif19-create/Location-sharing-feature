@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Dash • Location Share</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+  <style>
+    :root {
+      --bg-grad: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+      --card-bg: rgba(30, 41, 59, 0.85);
+      --card-border: rgba(148, 163, 184, 0.15);
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --text: #f1f5f9;
+      --text-dim: #94a3b8;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg-grad);
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      height: 100dvh; /* dynamic viewport for mobile */
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+
+    .brand-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.2); }
+    }
+
+    .status-pill {
+      font-size: 0.78rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-pill.ok { background: rgba(34, 197, 94, 0.15); color: var(--success); }
+    .status-pill.err { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius);
+      border: 1px solid var(--card-border);
+      z-index: 0;
+    }
+
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 16px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+    }
+
+    .info-cell {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .info-cell .label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+    .info-cell .value {
+      font-size: 0.9rem;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      flex: 1;
+      min-width: 110px;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: white;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+    }
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.15);
+      border: 1px solid var(--card-border);
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(12px);
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      opacity: 0;
+      transition: all 0.3s ease;
+      z-index: 1000;
+      pointer-events: none;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mobile: stack panel below map */
+    @media (max-width: 768px) {
+      .app { padding: 10px; gap: 10px; }
+      header { padding: 10px 14px; }
+      .brand { font-size: 0.95rem; }
+      .panel { padding: 12px; }
+      .info-cell .value { font-size: 0.82rem; }
+      button { font-size: 0.82rem; padding: 10px; }
+    }
+
+    /* Leaflet overrides for dark theme */
+    .leaflet-container { background: #0f172a; }
+    .leaflet-control-zoom a {
+      background: rgba(30, 41, 59, 0.9) !important;
+      color: var(--text) !important;
+      border-color: var(--card-border) !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(15, 23, 42, 0.8) !important;
+      color: var(--text-dim) !important;
+      font-size: 10px !important;
+    }
+    .leaflet-control-attribution a { color: var(--accent) !important; }
+
+    .loader {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Dash • Location</span>
+      </div>
+      <div id="statusPill" class="status-pill">
+        <span>●</span><span id="statusText">Tap to get location</span>
+      </div>
+    </header>
+
+    <div id="map" role="application" aria-label="Interactive location map"></div>
+
+    <div class="panel">
+      <div class="info-grid">
+        <div class="info-cell">
+          <div class="label">Coordinates</div>
+          <div class="value" id="coords">— , —</div>
+        </div>
+        <div class="info-cell">
+          <div class="label">Accuracy</div>
+          <div class="value" id="accuracy">—</div>
+        </div>
+        <div class="info-cell">
+          <div class="label">Address</div>
+          <div class="value" id="address">Tap map or use GPS</div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btnLocate" class="btn-primary">
+          <span>📍</span><span>Get My Location</span>
+        </button>
+        <button id="btnShare" class="btn-secondary" disabled>
+          <span>🔗</span><span>Share</span>
+        </button>
+        <button id="btnReset" class="btn-danger" disabled>
+          <span>✕</span><span>Reset</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <script>
+    /* =========================================================
+       Dash Location Feature
+       - Permission-aware geolocation
+       - Click-to-place marker
+       - Reverse geocoding (Nominatim / OSM)
+       - Shareable URL (hash-based)
+       ========================================================= */
+
+    const $ = (id) => document.getElementById(id);
+    const mapEl = $('map');
+    const coordsEl = $('coords');
+    const accuracyEl = $('accuracy');
+    const addressEl = $('address');
+    const statusPill = $('statusPill');
+    const statusText = $('statusText');
+    const btnLocate = $('btnLocate');
+    const btnShare = $('btnShare');
+    const btnReset = $('btnReset');
+    const toastEl = $('toast');
+
+    // --- Map init -------------------------------------------------
+    const map = L.map(mapEl, {
+      zoomControl: true,
+      attributionControl: true
+    }).setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    let marker = null;
+    let accuracyCircle = null;
+    let currentState = { lat: null, lng: null, accuracy: null, address: '' };
+
+    // --- Custom pulsing marker -----------------------------------
+    const pulseIcon = L.divIcon({
+      className: 'pulse-marker',
+      html: `
+        <div style="position:relative;width:22px;height:22px;">
+          <div style="position:absolute;inset:0;border-radius:50%;
+                      background:rgba(56,189,248,0.35);
+                      animation:pulse 2s infinite;"></div>
+          <div style="position:absolute;inset:5px;border-radius:50%;
+                      background:#38bdf8;border:2px solid white;
+                      box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
+        </div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    // --- Helpers --------------------------------------------------
+    function toast(msg, duration = 2500) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toastEl.classList.remove('show'), duration);
+    }
+
+    function setStatus(text, kind = 'idle') {
+      statusText.textContent = text;
+      statusPill.classList.remove('ok', 'err');
+      if (kind === 'ok') statusPill.classList.add('ok');
+      if (kind === 'err') statusPill.classList.add('err');
+    }
+
+    function setMarker(lat, lng, accuracy = null) {
+      if (marker) map.removeLayer(marker);
+      if (accuracyCircle) map.removeLayer(accuracyCircle);
+
+      marker = L.marker([lat, lng], { icon: pulseIcon })
+        .addTo(map)
+        .bindPopup(`📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`)
+        .openPopup();
+
+      if (accuracy && accuracy < 5000) {
+        accuracyCircle = L.circle([lat, lng], {
+          radius: accuracy,
+          color: '#38bdf8',
+          fillColor: '#38bdf8',
+          fillOpacity: 0.1,
+          weight: 1
+        }).addTo(map);
+      }
+
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 15), { duration: 0.8 });
+    }
+
+    function updateUI(lat, lng, accuracy, address) {
+      currentState = { lat, lng, accuracy, address };
+      coordsEl.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      accuracyEl.textContent = accuracy ? `± ${Math.round(accuracy)} m` : '—';
+      addressEl.textContent = address || 'Resolving address…';
+      btnShare.disabled = false;
+      btnReset.disabled = false;
+    }
+
+    // --- Reverse geocoding (Nominatim) ---------------------------
+    async function reverseGeocode(lat, lng) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('Geocode failed');
+        const data = await res.json();
+        return data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      } catch (e) {
+        return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      }
+    }
+
+    // --- Geolocation with permission handling --------------------
+    async function getUserLocation() {
+      if (!('geolocation' in navigator)) {
+        setStatus('Geolocation unsupported', 'err');
+        toast('Your browser does not support geolocation');
+        return;
+      }
+
+      btnLocate.disabled = true;
+      btnLocate.innerHTML = '<span class="loader"></span><span>Locating…</span>';
+      setStatus('Requesting permission…', 'idle');
+
+      // Modern Permissions API check (where supported)
+      if (navigator.permissions?.query) {
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          if (perm.state === 'denied') {
+            setStatus('Location permission denied', 'err');
+            toast('Enable location in browser settings');
+            resetLocateBtn();
+            return;
+          }
+        } catch (_) { /* ignore */ }
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          setMarker(latitude, longitude, accuracy);
+          updateUI(latitude, longitude, accuracy, 'Resolving address…');
+          setStatus('Location acquired', 'ok');
+          toast('Location found');
+
+          const address = await reverseGeocode(latitude, longitude);
+          updateUI(latitude, longitude, accuracy, address);
+          resetLocateBtn();
+        },
+        (err) => {
+          let msg = 'Unable to get location';
+          switch (err.code) {
+            case 1: msg = 'Permission denied'; break;
+            case 2: msg = 'Position unavailable'; break;
+            case 3: msg = 'Request timed out'; break;
+          }
+          setStatus(msg, 'err');
+          toast(msg);
+          resetLocateBtn();
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    }
+
+    function resetLocateBtn() {
+      btnLocate.disabled = false;
+      btnLocate.innerHTML = '<span>📍</span><span>Get My Location</span>';
+    }
+
+    // --- Click-to-place ------------------------------------------
+    map.on('click', async (e) => {
+      const { lat, lng } = e.latlng;
+      setMarker(lat, lng);
+      updateUI(lat, lng, null, 'Resolving address…');
+      setStatus('Custom location set', 'ok');
+
+      const address = await reverseGeocode(lat, lng);
+      updateUI(lat, lng, null, address);
+    });
+
+    // --- Share ----------------------------------------------------
+    async function shareLocation() {
+      if (!currentState.lat) return;
+      const { lat, lng, address } = currentState;
+      const url = `${location.origin}${location.pathname}#lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`;
+
+      const shareData = {
+        title: 'My Location',
+        text: address || `Location: ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        url
+      };
+
+      try {
+        if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) {
+          await navigator.share(shareData);
+          toast('Shared!');
+        } else {
+          await navigator.clipboard.writeText(url);
+          toast('Link copied to clipboard');
+        }
+      } catch (e) {
+        // Fallback
+        try {
+          await navigator.clipboard.writeText(url);
+          toast('Link copied');
+        } catch {
+          prompt('Copy this link:', url);
+        }
+      }
+    }
+
+    // --- Reset ----------------------------------------------------
+    function resetAll() {
+      if (marker) map.removeLayer(marker);
+      if (accuracyCircle) map.removeLayer(accuracyCircle);
+      marker = null; accuracyCircle = null;
+      currentState = { lat: null, lng: null, accuracy: null, address: '' };
+      coordsEl.textContent = '— , —';
+      accuracyEl.textContent = '—';
+      addressEl.textContent = 'Tap map or use GPS';
+      btnShare.disabled = true;
+      btnReset.disabled = true;
+      setStatus('Tap to get location', 'idle');
+      history.replaceState(null, '', location.pathname);
+      map.flyTo([20, 0], 2, { duration: 0.8 });
+    }
+
+    // --- Load shared location from URL hash ----------------------
+    function loadFromHash() {
+      const hash = location.hash.slice(1);
+      if (!hash) return;
+      const params = new URLSearchParams(hash);
+      const lat = parseFloat(params.get('lat'));
+      const lng = parseFloat(params.get('lng'));
+      if (!isNaN(lat) && !isNaN(lng)) {
+        setMarker(lat, lng);
+        updateUI(lat, lng, null, 'Resolving address…');
+        setStatus('Shared location loaded', 'ok');
+        reverseGeocode(lat, lng).then(addr => updateUI(lat, lng, null, addr));
+      }
+    }
+
+    // --- Wire up --------------------------------------------------
+    btnLocate.addEventListener('click', getUserLocation);
+    btnShare.addEventListener('click', shareLocation);
+    btnReset.addEventListener('click', resetAll);
+    window.addEventListener('load', () => {
+      map.invalidateSize();
+      loadFromHash();
+    });
+    window.addEventListener('resize', () => map.invalidateSize());
+  </script>
+</body>
+</html>
+
